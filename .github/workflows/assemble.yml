@@ -1,0 +1,51 @@
+name: Assemble APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha256:
+        description: "Expected SHA256 of FraGilla.apk"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge chunks and publish FraGilla.apk to v82
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EXPECTED_SHA: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p chunks
+          gh release download v82 --repo "$REPO" --pattern "FraGilla.apk.part*" --dir chunks
+          COUNT=$(ls -1 chunks/FraGilla.apk.part* | wc -l)
+          echo "Downloaded $COUNT parts"
+          if [ "$COUNT" -ne 16 ]; then
+            echo "Expected 16 parts, found $COUNT"
+            exit 1
+          fi
+          cat $(ls -1 chunks/FraGilla.apk.part* | LC_ALL=C sort) > FraGilla.apk
+          ACTUAL_SIZE=$(stat -c%s FraGilla.apk)
+          echo "Assembled size: $ACTUAL_SIZE bytes"
+          if [ "$ACTUAL_SIZE" != "1193657031" ]; then
+            echo "Size mismatch! Expected 1193657031, got $ACTUAL_SIZE"
+            exit 1
+          fi
+          ACTUAL_SHA=$(sha256sum FraGilla.apk | awk '{print $1}')
+          echo "Assembled SHA256: $ACTUAL_SHA"
+          if [ -n "$EXPECTED_SHA" ] && [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "SHA256 mismatch! Expected $EXPECTED_SHA, got $ACTUAL_SHA"
+            exit 1
+          fi
+          gh release upload v82 FraGilla.apk --repo "$REPO" --clobber
+          for f in chunks/FraGilla.apk.part*; do
+            b=$(basename "$f")
+            gh release delete-asset v82 "$b" --repo "$REPO" --yes
+          done
+          echo "Published single FraGilla.apk and removed temporary chunks."
