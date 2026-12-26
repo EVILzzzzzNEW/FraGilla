@@ -1,0 +1,25 @@
+name: Update Release Asset
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          gh release download v82 --repo "$REPO" --pattern "FraGilla.apk" --dir work
+          gh release download v82 --repo "$REPO" --pattern "FraGilla_delta.zip" --dir work
+          python3 tools/merge_release.py
+          gh release upload v82 FraGilla.apk --repo "$REPO" --clobber
+          gh release delete-asset v82 FraGilla_delta.zip --repo "$REPO" --yes
